@@ -14,7 +14,7 @@
     /* Order detail overlay */
     .order-overlay{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;padding:16px;background:#11182799;backdrop-filter:blur(5px)}
     .order-overlay.show{display:flex}
-    .order-modal{width:100%;max-width:480px;max-height:90vh;overflow-y:auto;background:white;border-radius:22px;padding:18px;box-shadow:0 24px 80px #0003;animation:orderPop .2s ease}
+    .order-modal{width:100%;max-width:480px;max-height:min(90dvh,900px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:white;border-radius:22px;padding:18px;box-shadow:0 24px 80px #0003;animation:orderPop .2s ease}
     @keyframes orderPop{from{opacity:0;transform:translateY(15px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
     .order-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:17px}
     .order-close{width:36px;height:36px;border-radius:50%;background:#f0f1f6;color:#30384c;font-size:22px}
@@ -23,6 +23,13 @@
     .order-gallery{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:12px 0 18px}
     .order-gallery::-webkit-scrollbar{display:none}
     .order-gallery img{flex:0 0 85%;width:85%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;scroll-snap-align:center;background:#edf0fa}
+    .order-description-section{margin:0 0 18px;padding:14px;background:#f7f8fc;border:1px solid #e9ecf4;border-radius:14px}
+    .order-description-title{display:block;margin-bottom:8px;font-size:13px}
+    .order-description{color:#606b82;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+    .order-description.collapsed{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+    .order-description.expanded{display:block}
+    .order-readmore{display:inline-flex;gap:7px;align-items:center;margin-top:8px;padding:0;background:transparent;color:#5269e8;font-size:12px;font-weight:800}
+    .order-readmore:disabled{display:none}
     .order-quantity{display:flex;align-items:center;gap:15px}
     .order-quantity button{width:35px;height:35px;border-radius:10px;background:#eef1ff;color:#5269e8;font-size:20px;font-weight:700}
     .order-total{padding:15px 0;margin:14px 0;border-top:1px solid #e9ecf4;border-bottom:1px solid #e9ecf4}
@@ -106,6 +113,14 @@
     </div>
     <b>Foto Produk</b>
     <div id="orderGallery" class="order-gallery"></div>
+    <div class="order-description-section">
+      <b class="order-description-title">Deskripsi Produk</b>
+      <div id="orderDescription" class="order-description collapsed"></div>
+      <button id="orderReadMore" class="order-readmore" onclick="toggleOrderDescription()">
+        <span id="orderReadMoreText">Baca Selengkapnya</span>
+        <span id="orderReadMoreIcon">⌄</span>
+      </button>
+    </div>
     <div class="row" style="margin-top:18px">
       <div><b>Jumlah</b><div class="muted small">Pilih jumlah produk</div></div>
       <div class="order-quantity">
@@ -301,6 +316,16 @@ function renderProducts(){
 }
 
 /* ORDER OVERLAY */
+function toggleOrderDescription(){
+  const desc=$('orderDescription');
+  const text=$('orderReadMoreText');
+  const icon=$('orderReadMoreIcon');
+  const expanded=desc.classList.toggle('expanded');
+  desc.classList.toggle('collapsed',!expanded);
+  text.textContent=expanded?'Tutup Selengkapnya':'Baca Selengkapnya';
+  icon.textContent=expanded?'⌃':'⌄';
+}
+
 function orderProduct(id){
   const p=products.find(x=>x.id===id);
   if(!p)return;
@@ -314,6 +339,19 @@ function orderProduct(id){
   $('orderGallery').innerHTML=currentOrderImages.length
     ?currentOrderImages.map(url=>`<img src="${esc(url)}" alt="${esc(p.name)}" onerror="this.style.display='none'">`).join('')
     :'<div class="empty" style="width:100%">Foto produk belum tersedia.</div>';
+
+  const description=p.detail_description||p.description||'Deskripsi produk belum tersedia.';
+  $('orderDescription').textContent=description;
+  $('orderDescription').classList.remove('expanded');
+  $('orderDescription').classList.add('collapsed');
+  $('orderReadMoreText').textContent='Baca Selengkapnya';
+  $('orderReadMoreIcon').textContent='⌄';
+  $('orderReadMore').disabled=false;
+  requestAnimationFrame(()=>{
+    const el=$('orderDescription');
+    $('orderReadMore').disabled=el.scrollHeight<=el.clientHeight+2;
+  });
+
   updateOrderTotal();
   $('orderOverlay').classList.add('show');
   document.body.style.overflow='hidden';
@@ -494,7 +532,10 @@ async function adminProducts(){
     <label>Icon produk (rasio 1:1, satu gambar, JPG/PNG/WEBP, maks. 5 MB)</label><input id="pIcon" type="file" accept="image/jpeg,image/png,image/webp">
     <label>Galeri produk (rasio 16:9, 3–4 gambar, JPG/PNG/WEBP, maks. 5 MB per gambar)</label><input id="pFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple>
     <div id="pPreview" class="muted small">Belum ada foto dipilih.</div>
-    <label>Deskripsi</label><textarea id="pDesc"></textarea>
+    <label>Deskripsi singkat produk</label>
+    <textarea id="pDesc" placeholder="Deskripsi singkat untuk kartu produk"></textarea>
+    <label>Deskripsi lengkap produk</label>
+    <textarea id="pDetailDesc" placeholder="Jelaskan fitur, manfaat, dan informasi lengkap produk..." style="min-height:150px"></textarea>
     <button class="admin-btn" onclick="saveProduct()">Tambah produk</button>
   </div>
   <div class="admin-card"><h3>Daftar produk</h3><table class="admin-table"><tr><th>Produk</th><th>Harga</th><th>Status</th><th>Aksi</th></tr>${data.map(p=>`
@@ -525,6 +566,7 @@ async function saveProduct(){
     category:$('pCategory').value,
     price:Number($('pPrice').value),
     description:$('pDesc').value.trim(),
+    detail_description:$('pDetailDesc').value.trim(),
     active:true
   };
   if(!row.name||!Number.isFinite(row.price)||row.price<=0)return toast('Nama dan harga wajib diisi dengan benar');
@@ -553,10 +595,30 @@ async function saveProduct(){
 async function editProduct(id){
   const {data:p,error}=await sb.from('products').select('*').eq('id',id).single();
   if(error)return toast(error.message);
-  const name=prompt('Nama produk',p.name);if(name===null)return;
-  const price=prompt('Harga',p.price);if(price===null)return;
-  const {error:err}=await sb.from('products').update({name,price:Number(price)}).eq('id',id);
-  toast(err?err.message:'Produk diperbarui');adminProducts();
+
+  const name=prompt('Nama produk',p.name);
+  if(name===null)return;
+  const price=prompt('Harga',p.price);
+  if(price===null)return;
+  const description=prompt('Deskripsi singkat produk',p.description||'');
+  if(description===null)return;
+  const detail_description=prompt('Deskripsi lengkap produk',p.detail_description||'');
+  if(detail_description===null)return;
+
+  const parsedPrice=Number(price);
+  if(!name.trim()||!Number.isFinite(parsedPrice)||parsedPrice<=0)
+    return toast('Nama dan harga harus diisi dengan benar');
+
+  const {error:err}=await sb.from('products').update({
+    name:name.trim(),
+    price:parsedPrice,
+    description:description.trim(),
+    detail_description:detail_description.trim()
+  }).eq('id',id);
+
+  if(err)return toast(err.message);
+  toast('Produk diperbarui');
+  adminProducts();
 }
 
 async function adminBanners(){
