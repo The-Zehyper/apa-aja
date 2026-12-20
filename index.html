@@ -17,13 +17,7 @@
 </head>
 <body>
 <div id="toast" class="toast hidden"></div>
-<section id="setup" class="auth hidden">
-  <div class="brand"><div class="logo">D</div> Donway Apps</div>
-  <h1 style="margin-top:22px">Hubungkan Supabase</h1><p class="muted">Masukkan Project URL dan anon/publishable key. Keduanya boleh digunakan di frontend jika RLS database sudah benar.</p>
-  <div class="field"><label>Supabase Project URL</label><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></div>
-  <div class="field"><label>Supabase anon / publishable key</label><textarea id="cfgKey" placeholder="sb_publishable_... atau anon key"></textarea></div>
-  <button class="btn full" onclick="saveConfig()">Simpan konfigurasi</button>
-</section>
+<section id="configError" class="auth hidden"><div class="brand"><div class="logo">D</div> Donway Apps</div><h1 style="margin-top:22px">Konfigurasi belum tersedia</h1><p class="muted">Supabase belum dikonfigurasi untuk deployment ini. Periksa Environment Variables di Vercel: SUPABASE_URL dan SUPABASE_ANON_KEY, lalu deploy ulang.</p></section>
 <section id="onboard" class="auth hidden">
   <div class="brand"><div class="logo">D</div> Donway Apps</div><h1 style="margin-top:22px">Buat profil kamu</h1><p class="muted">Isi data singkat untuk mulai belanja produk digital.</p>
   <div class="field"><label>Nama lengkap</label><input id="regName" placeholder="Nama kamu"></div>
@@ -61,16 +55,15 @@
     <main class="admin-main"><div class="row"><h1 id="adminTitle">Dashboard</h1><span class="small" style="color:#aab5c9">DONWAY APPS</span></div><div id="adminContent"></div></main>
   </div>
 </section>
+<script src="/config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const WA_ADMIN='0895321551449';
 let sb=null, user=null, profile=null, products=[], categories=[], banners=[], orders=[], selectedCategory='Semua', adminChannel=null;
 const $=id=>document.getElementById(id);
 function toast(msg){$('toast').textContent=msg;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),2800)}
-function hideAll(){['setup','onboard','app','adminLogin','adminApp'].forEach(id=>$(id).classList.add('hidden'))}
-function config(){return JSON.parse(localStorage.getItem('donway_config')||'{}')}
-function saveConfig(){const url=$('cfgUrl').value.trim(),key=$('cfgKey').value.trim();if(!url||!key)return toast('URL dan key wajib diisi');localStorage.setItem('donway_config',JSON.stringify({url,key}));location.reload()}
-async function boot(){const c=config();if(!c.url||!c.key){hideAll();$('setup').classList.remove('hidden');return}sb=window.supabase.createClient(c.url,c.key);if(location.pathname.endsWith('/adminlog')||location.hash==='#admin'){hideAll();$('adminLogin').classList.remove('hidden');return}
+function hideAll(){['configError','onboard','app','adminLogin','adminApp'].forEach(id=>$(id).classList.add('hidden'))}
+async function boot(){const c=window.DONWAY_CONFIG||{};if(!c.url||!c.key){hideAll();$('configError').classList.remove('hidden');return}sb=window.supabase.createClient(c.url,c.key);if(location.pathname.endsWith('/adminlog')||location.hash==='#admin'){hideAll();$('adminLogin').classList.remove('hidden');return}
  const {data:{session}}=await sb.auth.getSession();if(session){user=session.user;await loadProfile();if(profile){showApp();return}}
  hideAll();$('onboard').classList.remove('hidden');
 }
