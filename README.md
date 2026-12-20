@@ -1,32 +1,23 @@
-# Donway Apps
+# Donway Apps — Vercel build
 
-Starter website toko produk digital untuk workflow SPCK Editor + GitHub + Vercel + Supabase.
+## Environment Variables di Vercel
+Tambahkan dua variabel berikut pada Project Settings → Environment Variables:
 
-## Isi
-- `index.html` — frontend pelanggan + dashboard admin.
-- `supabase.sql` — tabel, RLS policies, kategori awal, dan Realtime orders.
+- `SUPABASE_URL` = Project URL dari Supabase
+- `SUPABASE_ANON_KEY` = Supabase anon/public key atau publishable key
 
-## Setup Supabase
-1. Buat project Supabase.
-2. Buka Authentication > Providers, aktifkan **Anonymous Sign-ins** untuk pelanggan.
-3. Buka SQL Editor, jalankan seluruh isi `supabase.sql`.
-4. Di Project Settings > API, salin Project URL dan anon/publishable key.
-5. Buka website pertama kali, masukkan URL dan anon/publishable key pada layar setup.
-6. Buat akun admin melalui Authentication > Users (Add user).
-7. Jalankan query terakhir pada `supabase.sql` dengan mengganti email admin.
-8. Login admin melalui `https://DOMAIN-KAMU.vercel.app/adminlog`.
+Pilih environment Production (dan Preview/Development jika diperlukan), lalu Save.
 
-## Setup GitHub + Vercel
-1. Buat repository GitHub baru.
-2. Upload `index.html` ke root repository.
-3. Import repository di Vercel.
-4. Framework Preset: **Other**. Build Command dan Output Directory dikosongkan.
-5. Deploy. Untuk SPA statis ini, `index.html` dilayani langsung oleh Vercel.
+## Pengaturan deployment Vercel
+- Framework Preset: Other
+- Build Command: `npm run build`
+- Output Directory: `dist`
+- Install Command: default (boleh dibiarkan kosong/default)
 
-## Catatan penting
-- Frontend hanya menggunakan anon/publishable key. **Jangan pernah memasukkan service_role/secret key ke HTML, GitHub, atau Vercel frontend.**
-- RLS wajib aktif; jangan menonaktifkan RLS.
-- Fitur gambar pada starter ini menerima URL gambar. Untuk upload langsung ke Supabase Storage, perlu penambahan bucket dan UI upload yang aman.
-- Admin dapat mengelola produk, banner, update, pengumuman, promo, status order, dan melihat pengguna.
-- Starter ini memakai Supabase Anonymous Auth untuk profil pelanggan. Simpan data login dengan bijak; membersihkan data browser dapat membuat sesi anonim tidak dapat dipulihkan.
-- Sebelum dipakai transaksi sungguhan, uji seluruh policy, alur order, dan status pesanan. Klik order menyimpan pesanan terlebih dahulu lalu membuka WhatsApp.
+Setelah menyimpan Environment Variables, lakukan Redeploy agar nilainya masuk ke hasil build. Vercel tidak menyuntikkan Environment Variables ke HTML statis secara otomatis; `build.js` membuat `dist/config.js` saat proses build.
+
+## Alur pelanggan
+Pengunjung baru akan langsung diarahkan ke halaman pembuatan profil (nama, WhatsApp, alamat opsional). Pengunjung yang sudah punya sesi dan profil akan masuk ke aplikasi.
+
+## Catatan keamanan
+`SUPABASE_ANON_KEY` / publishable key memang akan terlihat di browser. Itu normal untuk frontend Supabase. Keamanan data wajib ditegakkan dengan Row Level Security (RLS) dan policy yang benar. Jangan pernah menggunakan `service_role` key di frontend atau Environment Variables yang dipakai build frontend.
