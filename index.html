@@ -91,12 +91,105 @@ function adminTab(tab){document.querySelectorAll('.sidebtn').forEach(b=>b.classL
 async function adminOverview(){const [u,o,p]=await Promise.all([sb.from('profiles').select('*',{count:'exact',head:true}),sb.from('orders').select('*',{count:'exact',head:true}),sb.from('products').select('*',{count:'exact',head:true})]);$('adminContent').innerHTML=`<div class="stats"><div class="stat">Pengguna<b>${u.count||0}</b></div><div class="stat">Pesanan<b>${o.count||0}</b></div><div class="stat">Produk<b>${p.count||0}</b></div><div class="stat">Realtime<b style="color:#62d6aa">Aktif</b></div></div><div class="admin-card"><h3>Aktivitas pesanan</h3><p style="color:#aab5c9">Pesanan baru akan muncul otomatis pada menu Pesanan.</p><button class="admin-btn" onclick="adminTab('orders')">Lihat pesanan</button></div>`}
 async function adminOrders(){const {data,error}=await sb.from('orders').select('*').order('created_at',{ascending:false}).limit(150);if(error)return toast(error.message);$('adminContent').innerHTML=`<div class="admin-card"><table class="admin-table"><thead><tr><th>Pelanggan</th><th>Produk</th><th>Harga</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${data.map(o=>`<tr><td>${esc(o.customer_name)}<br><small>${esc(o.customer_phone)}</small></td><td>${esc(o.product_name)}</td><td>${money(o.price)}</td><td>${esc(o.status)}</td><td><select onchange="setOrderStatus('${o.id}',this.value)"><option ${o.status==='pending'?'selected':''}>pending</option><option ${o.status==='confirmed'?'selected':''}>confirmed</option><option ${o.status==='waiting_payment'?'selected':''} value="waiting_payment">waiting_payment</option><option ${o.status==='processing'?'selected':''}>processing</option><option ${o.status==='completed'?'selected':''}>completed</option><option ${o.status==='cancelled'?'selected':''}>cancelled</option></select></td></tr>`).join('')}</tbody></table></div>`}
 async function setOrderStatus(id,status){const {error}=await sb.from('orders').update({status}).eq('id',id);toast(error?error.message:'Status pesanan diperbarui')}
-async function adminProducts(){const {data,error}=await sb.from('products').select('*').order('created_at',{ascending:false});if(error)return toast(error.message);const cats=await sb.from('categories').select('*');$('adminContent').innerHTML=`<div class="admin-card"><h3>Tambah produk</h3><label>Nama produk</label><input id="pName"><label>Kategori</label><select id="pCategory">${(cats.data||[]).map(c=>`<option>${esc(c.name)}</option>`).join('')}</select><label>Harga (angka)</label><input id="pPrice" type="number"><label>URL gambar utama</label><input id="pImage" placeholder="https://..."><label>Deskripsi</label><textarea id="pDesc"></textarea><button class="admin-btn" onclick="saveProduct()">Tambah produk</button></div><div class="admin-card"><h3>Daftar produk</h3><table class="admin-table"><tr><th>Produk</th><th>Harga</th><th>Status</th><th>Aksi</th></tr>${data.map(p=>`<tr><td>${esc(p.name)}</td><td>${money(p.price)}</td><td>${p.active?'Aktif':'Nonaktif'}</td><td><button class="admin-btn alt" onclick="editProduct('${p.id}')">Edit</button><button class="admin-btn danger" onclick="deleteRow('products','${p.id}')">Hapus</button></td></tr>`).join('')}</table></div>`}
-async function saveProduct(){const row={name:$('pName').value.trim(),category:$('pCategory').value,price:Number($('pPrice').value),image_url:$('pImage').value.trim(),description:$('pDesc').value,active:true};if(!row.name||!row.price)return toast('Nama dan harga wajib diisi');const {error}=await sb.from('products').insert(row);if(error)return toast(error.message);toast('Produk ditambahkan');adminProducts()}
-async function editProduct(id){const {data:p}=await sb.from('products').select('*').eq('id',id).single();const name=prompt('Nama produk',p.name);if(name===null)return;const price=prompt('Harga',p.price);if(price===null)return;const image_url=prompt('URL gambar',p.image_url||'');const {error}=await sb.from('products').update({name,price:Number(price),image_url}).eq('id',id);toast(error?error.message:'Produk diperbarui');adminProducts()}
-async function adminBanners(){const {data,error}=await sb.from('banners').select('*').order('sort_order');if(error)return toast(error.message);$('adminContent').innerHTML=`<div class="admin-card"><h3>Tambah banner</h3><label>Judul</label><input id="bTitle"><label>URL gambar (rasio 16:9)</label><input id="bImage"><label>Deskripsi</label><input id="bDesc"><button class="admin-btn" onclick="saveSimple('banners',{title:$('bTitle').value,image_url:$('bImage').value,description:$('bDesc').value,active:true,sort_order:0})">Tambah banner</button></div>${simpleTable(data,'banners','title')}`}
+async function uploadMedia(file,bucket){
+ if(!file)return null;
+ const allowed=['image/jpeg','image/png','image/webp'];
+ if(!allowed.includes(file.type))throw new Error('Format harus JPG, PNG, atau WEBP');
+ if(file.size>5*1024*1024)throw new Error('Ukuran gambar maksimal 5 MB');
+ const ext=file.name.split('.').pop().toLowerCase();
+ const path=`${user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+ const {error}=await sb.storage.from(bucket).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});
+ if(error)throw error;
+ const {data}=sb.storage.from(bucket).getPublicUrl(path);
+ return data.publicUrl;
+}
+async function adminProducts(){
+ const {data,error}=await sb.from('products').select('*').order('created_at',{ascending:false});
+ if(error)return toast(error.message);
+ const cats=await sb.from('categories').select('*');
+ $('adminContent').innerHTML=`<div class="admin-card"><h3>Tambah produk</h3>
+ <label>Nama produk</label><input id="pName">
+ <label>Kategori</label><select id="pCategory">${(cats.data||[]).map(c=>`<option>${esc(c.name)}</option>`).join('')}</select>
+ <label>Harga (angka)</label><input id="pPrice" type="number" min="0">
+ <label>Foto produk (maksimal 4 gambar, JPG/PNG/WEBP, 5 MB per file)</label>
+ <input id="pFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+ <div id="pPreview" class="muted small">Belum ada foto dipilih.</div>
+ <label>Deskripsi</label><textarea id="pDesc"></textarea>
+ <button class="admin-btn" onclick="saveProduct()">Tambah produk</button></div>
+ <div class="admin-card"><h3>Daftar produk</h3><table class="admin-table"><tr><th>Produk</th><th>Harga</th><th>Status</th><th>Aksi</th></tr>${data.map(p=>`<tr><td>${esc(p.name)}</td><td>${money(p.price)}</td><td>${p.active?'Aktif':'Nonaktif'}</td><td><button class="admin-btn alt" onclick="editProduct('${p.id}')">Edit</button><button class="admin-btn danger" onclick="deleteRow('products','${p.id}')">Hapus</button></td></tr>`).join('')}</table></div>`;
+ $('pFiles').addEventListener('change',e=>{
+  const files=Array.from(e.target.files||[]);
+  if(files.length>4){e.target.value='';$('pPreview').textContent='Maksimal 4 foto per produk.';return}
+  $('pPreview').innerHTML=files.map(f=>`<div>${esc(f.name)} (${(f.size/1024/1024).toFixed(2)} MB)</div>`).join('')||'Belum ada foto dipilih.';
+ });
+}
+async function saveProduct(){
+ const files=Array.from($('pFiles').files||[]);
+ if(files.length>4)return toast('Maksimal 4 foto per produk');
+ const row={name:$('pName').value.trim(),category:$('pCategory').value,price:Number($('pPrice').value),description:$('pDesc').value,active:true};
+ if(!row.name||!row.price)return toast('Nama dan harga wajib diisi');
+ try{
+  toast('Mengunggah foto produk...');
+  const urls=[];
+  for(const file of files)urls.push(await uploadMedia(file,'products'));
+  row.image_url=urls[0]||null;
+  const {data,error}=await sb.from('products').insert(row).select().single();
+  if(error)throw error;
+  if(urls.length>1){
+   const gallery=urls.slice(1).map((url,i)=>({product_id:data.id,image_url:url,sort_order:i+1}));
+   const result=await sb.from('product_images').insert(gallery);
+   if(result.error)throw result.error;
+  }
+  toast('Produk berhasil ditambahkan');
+  adminProducts();
+ }catch(e){toast(e.message||'Gagal mengunggah produk')}
+}
+async function editProduct(id){
+ const {data:p,error}=await sb.from('products').select('*').eq('id',id).single();
+ if(error)return toast(error.message);
+ const name=prompt('Nama produk',p.name);if(name===null)return;
+ const price=prompt('Harga',p.price);if(price===null)return;
+ const {error:err}=await sb.from('products').update({name,price:Number(price)}).eq('id',id);
+ toast(err?err.message:'Produk diperbarui');adminProducts();
+}
+async function adminBanners(){
+ const {data,error}=await sb.from('banners').select('*').order('sort_order');
+ if(error)return toast(error.message);
+ $('adminContent').innerHTML=`<div class="admin-card"><h3>Tambah banner</h3>
+ <label>Judul</label><input id="bTitle"><label>Foto banner (JPG/PNG/WEBP, maks. 5 MB)</label>
+ <input id="bFile" type="file" accept="image/jpeg,image/png,image/webp">
+ <label>Deskripsi</label><input id="bDesc">
+ <button class="admin-btn" onclick="saveBanner()">Upload & tambah banner</button></div>${simpleTable(data,'banners','title')}`;
+}
+async function saveBanner(){
+ const title=$('bTitle').value.trim(),description=$('bDesc').value.trim(),file=$('bFile').files[0];
+ if(!title)return toast('Judul banner wajib diisi');
+ try{
+  const image_url=file?await uploadMedia(file,'banners'):null;
+  const {error}=await sb.from('banners').insert({title,description,image_url,active:true,sort_order:0});
+  if(error)throw error;
+  toast('Banner berhasil ditambahkan');adminBanners();
+ }catch(e){toast(e.message||'Gagal upload banner')}
+}
 async function adminContent(){const [u,a]=await Promise.all([sb.from('updates').select('*').order('created_at',{ascending:false}),sb.from('announcements').select('*').order('created_at',{ascending:false})]);$('adminContent').innerHTML=`<div class="admin-card"><h3>Tambah update</h3><input id="uContent" placeholder="Isi update"><button class="admin-btn" onclick="saveSimple('updates',{content:$('uContent').value,active:true})">Publikasikan update</button></div><div class="admin-card"><h3>Tambah pengumuman</h3><textarea id="aContent" placeholder="Isi pengumuman"></textarea><button class="admin-btn" onclick="saveSimple('announcements',{content:$('aContent').value,active:true})">Publikasikan pengumuman</button></div>${simpleTable(u.data||[],'updates','content')}${simpleTable(a.data||[],'announcements','content')}</div>`}
-async function adminPromos(){const {data,error}=await sb.from('promos').select('*').order('created_at',{ascending:false});if(error)return toast(error.message);$('adminContent').innerHTML=`<div class="admin-card"><h3>Tambah promo</h3><label>Judul</label><input id="prTitle"><label>Deskripsi</label><textarea id="prDesc"></textarea><label>URL gambar</label><input id="prImage"><button class="admin-btn" onclick="saveSimple('promos',{title:$('prTitle').value,description:$('prDesc').value,image_url:$('prImage').value,active:true})">Tambah promo</button></div>${simpleTable(data,'promos','title')}`}
+async function adminPromos(){
+ const {data,error}=await sb.from('promos').select('*').order('created_at',{ascending:false});
+ if(error)return toast(error.message);
+ $('adminContent').innerHTML=`<div class="admin-card"><h3>Tambah promo</h3><label>Judul</label><input id="prTitle">
+ <label>Deskripsi</label><textarea id="prDesc"></textarea>
+ <label>Poster promo (JPG/PNG/WEBP, maks. 5 MB)</label><input id="prFile" type="file" accept="image/jpeg,image/png,image/webp">
+ <button class="admin-btn" onclick="savePromo()">Upload & tambah promo</button></div>${simpleTable(data,'promos','title')}`;
+}
+async function savePromo(){
+ const title=$('prTitle').value.trim(),description=$('prDesc').value.trim(),file=$('prFile').files[0];
+ if(!title)return toast('Judul promo wajib diisi');
+ try{
+  const image_url=file?await uploadMedia(file,'promos'):null;
+  const {error}=await sb.from('promos').insert({title,description,image_url,active:true});
+  if(error)throw error;
+  toast('Promo berhasil ditambahkan');adminPromos();
+ }catch(e){toast(e.message||'Gagal upload promo')}
+}
 async function adminUsers(){const {data,error}=await sb.from('profiles').select('*').order('created_at',{ascending:false}).limit(200);if(error)return toast(error.message);$('adminContent').innerHTML=`<div class="admin-card"><table class="admin-table"><tr><th>Nama</th><th>WhatsApp</th><th>Alamat</th></tr>${data.map(u=>`<tr><td>${esc(u.full_name)}</td><td>${esc(u.phone)}</td><td>${esc(u.address||'-')}</td></tr>`).join('')}</table></div>`}
 function simpleTable(rows,table,col){return `<div class="admin-card"><h3>Daftar ${table}</h3><table class="admin-table"><tr><th>Konten</th><th>Status</th><th>Aksi</th></tr>${rows.map(r=>`<tr><td>${esc(r[col]||r.title||'')}</td><td>${r.active?'Aktif':'Nonaktif'}</td><td><button class="admin-btn alt" onclick="toggleRow('${table}','${r.id}',${!r.active})">${r.active?'Nonaktifkan':'Aktifkan'}</button><button class="admin-btn danger" onclick="deleteRow('${table}','${r.id}')">Hapus</button></td></tr>`).join('')}</table></div>`}
 async function saveSimple(table,row){if(!row.title&&!row.content)return toast('Konten wajib diisi');const {error}=await sb.from(table).insert(row);if(error)return toast(error.message);toast('Berhasil ditambahkan');adminTab(table==='banners'?'banners':table==='promos'?'promos':'content')}
