@@ -1,0 +1,16 @@
+PANDUAN SINGKAT DONWAY APPS
+
+1. Supabase Dashboard > Authentication > Providers > Email.
+2. Set Confirm email = OFF.
+3. Pastikan URL dan anon/public key di config.js benar.
+4. Deploy ke Vercel.
+5. Tes daftar dengan email baru.
+6. Tutup tab, buka website lagi: profil harus tetap muncul.
+7. Logout, login lagi dengan email/password yang sama: profil dan riwayat harus muncul.
+8. Tes pesanan dan perubahan status melalui dashboard admin.
+
+PENTING:
+- Jangan gunakan service_role key di frontend.
+- Akun anonymous lama tidak otomatis dimigrasikan ke email/password.
+- Jangan hapus tabel profiles/orders.
+- Jika Confirm email masih ON, registrasi tidak akan langsung membuat session.
