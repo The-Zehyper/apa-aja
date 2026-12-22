@@ -85,12 +85,19 @@
 
 <section id="onboard" class="auth hidden">
   <div class="brand"><div class="logo">D</div> Donway Apps</div>
-  <h1 style="margin-top:22px">Buat profil kamu</h1>
-  <p class="muted">Isi data singkat untuk mulai belanja produk digital.</p>
-  <div class="field"><label>Nama lengkap</label><input id="regName" placeholder="Nama kamu"></div>
-  <div class="field"><label>Nomor WhatsApp</label><input id="regPhone" placeholder="08xxxxxxxxxx" inputmode="tel"></div>
-  <div class="field"><label>Alamat (opsional)</label><textarea id="regAddress" placeholder="Alamat kamu"></textarea></div>
-  <button class="btn full" onclick="saveProfile()">Lanjut ke Donway Apps</button>
+  <h1 id="authTitle" style="margin-top:22px">Buat akun Donway</h1>
+  <p id="authSubtitle" class="muted">Daftar dengan email dan password. Tidak perlu verifikasi email jika pengaturan Supabase sudah dimatikan.</p>
+  <div id="registerFields">
+    <div class="field"><label>Nama lengkap</label><input id="regName" placeholder="Nama kamu" autocomplete="name"></div>
+    <div class="field"><label>Nomor WhatsApp</label><input id="regPhone" placeholder="08xxxxxxxxxx" inputmode="tel" autocomplete="tel"></div>
+    <div class="field"><label>Alamat (opsional)</label><textarea id="regAddress" placeholder="Alamat kamu" autocomplete="street-address"></textarea></div>
+  </div>
+  <div id="emailFields">
+    <div class="field"><label>Email</label><input id="authEmail" type="email" placeholder="nama@email.com" autocomplete="email"></div>
+    <div class="field"><label>Password</label><input id="authPassword" type="password" placeholder="Minimal 6 karakter" autocomplete="new-password"></div>
+  </div>
+  <button id="authSubmit" class="btn full" onclick="submitAuth()">Daftar</button>
+  <button id="authSwitch" class="btn light full" style="margin-top:9px" onclick="setAuthMode(authMode==='register'?'login':'register')">Sudah punya akun? Masuk</button>
 </section>
 
 <div id="app" class="hidden">
@@ -240,7 +247,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const WA_ADMIN='0895321551449';
-let sb=null,user=null,profile=null,products=[],categories=[],banners=[],orders=[],selectedCategory='Semua',adminChannel=null;
+let sb=null,user=null,profile=null,products=[],categories=[],banners=[],orders=[],selectedCategory='Semua',adminChannel=null,orderChannel=null,authMode='register',profileCompletion=false;
 let currentOrderProduct=null,currentOrderQty=1,currentOrderImages=[];
 const $=id=>document.getElementById(id);
 
@@ -251,38 +258,168 @@ function toast(msg){
 }
 function hideAll(){['configError','onboard','app','adminLogin','adminApp'].forEach(id=>$(id).classList.add('hidden'))}
 
-async function boot(){
-  const c=window.DONWAY_CONFIG||{};
-  if(!c.url||!c.key){hideAll();$('configError').classList.remove('hidden');return}
-  sb=window.supabase.createClient(c.url,c.key);
-  if(location.pathname.endsWith('/adminlog')||location.hash==='#admin'){
-    hideAll();$('adminLogin').classList.remove('hidden');return;
-  }
-  const {data:{session}}=await sb.auth.getSession();
-  if(session){
-    user=session.user;
-    await loadProfile();
-    if(profile){showApp();return}
-  }
+function setAuthMode(mode){
+  authMode=mode;
+  profileCompletion=false;
+  $('registerFields').classList.toggle('hidden',mode==='login');
+  $('authTitle').textContent=mode==='login'?'Masuk ke Donway':'Buat akun Donway';
+  $('authSubtitle').textContent=mode==='login'
+    ?'Masuk menggunakan email dan password akun kamu.'
+    :'Daftar menggunakan email dan password. Email tidak perlu diverifikasi jika Confirm email di Supabase sudah OFF.';
+  $('authSubmit').textContent=mode==='login'?'Masuk':'Daftar';
+  $('authSwitch').classList.remove('hidden');
+  $('authSwitch').textContent=mode==='login'?'Belum punya akun? Daftar':'Sudah punya akun? Masuk';
+  $('authPassword').autocomplete=mode==='login'?'current-password':'new-password';
+}
+
+function showProfileCompletion(){
+  profileCompletion=true;
+  authMode='complete';
+  $('registerFields').classList.remove('hidden');
+  $('emailFields').classList.add('hidden');
+  $('authTitle').textContent='Lengkapi profil kamu';
+  $('authSubtitle').textContent='Akun sudah masuk. Lengkapi nama dan nomor WhatsApp untuk mulai menggunakan Donway Apps.';
+  $('authSubmit').textContent='Simpan profil';
+  $('authSwitch').classList.add('hidden');
+  $('regName').value=user?.user_metadata?.full_name||'';
+  $('regPhone').value=user?.user_metadata?.phone||'';
+  $('regAddress').value=user?.user_metadata?.address||'';
   hideAll();$('onboard').classList.remove('hidden');
 }
 
+async function boot(){
+  const c=window.DONWAY_CONFIG||{};
+  if(!c.url||!c.key){hideAll();$('configError').classList.remove('hidden');return}
+  sb=window.supabase.createClient(c.url,c.key,{
+    auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+  });
+  if(location.pathname.endsWith('/adminlog')||location.hash==='#admin'){
+    hideAll();$('adminLogin').classList.remove('hidden');return;
+  }
+
+  try{
+    const {data:{session},error}=await sb.auth.getSession();
+    if(error)throw error;
+    if(!session){
+      setAuthMode('register');
+      hideAll();$('onboard').classList.remove('hidden');return;
+    }
+    user=session.user;
+    if(user.is_anonymous){
+      await sb.auth.signOut();
+      user=null;
+      setAuthMode('register');
+      hideAll();$('onboard').classList.remove('hidden');
+      toast('Sistem akun diperbarui. Silakan daftar menggunakan email dan password.');
+      return;
+    }
+    const result=await loadProfile();
+    if(!result.ok)return toast('Profil gagal dimuat: '+result.error);
+    if(!profile){
+      const meta=user.user_metadata||{};
+      if(meta.full_name&&meta.phone){
+        const saved=await sb.from('profiles').upsert({
+          id:user.id,full_name:meta.full_name,phone:meta.phone,address:meta.address||''
+        },{onConflict:'id'}).select('*').single();
+        if(saved.error)return toast('Gagal menyiapkan profil: '+saved.error.message);
+        profile=saved.data;
+      }else{
+        showProfileCompletion();return;
+      }
+    }
+    showApp();
+  }catch(e){
+    console.error(e);
+    toast(e.message||'Gagal memeriksa sesi login.');
+    setAuthMode('login');
+    hideAll();$('onboard').classList.remove('hidden');
+  }
+}
+
+async function submitAuth(){
+  if(profileCompletion){
+    return saveProfile();
+  }
+  const email=$('authEmail').value.trim().toLowerCase();
+  const password=$('authPassword').value;
+  if(!email||!password)return toast('Email dan password wajib diisi.');
+  if(password.length<6)return toast('Password minimal 6 karakter.');
+
+  const button=$('authSubmit');
+  button.disabled=true;
+  const original=button.textContent;
+  button.textContent='Memproses...';
+  try{
+    if(authMode==='register'){
+      const name=$('regName').value.trim();
+      const phone=$('regPhone').value.trim();
+      const address=$('regAddress').value.trim();
+      if(!name||!phone)return toast('Nama dan nomor WhatsApp wajib diisi.');
+      const {data,error}=await sb.auth.signUp({
+        email,password,
+        options:{data:{full_name:name,phone,address}}
+      });
+      if(error)throw error;
+      if(!data.session||!data.user){
+        toast('Pendaftaran diterima, tetapi sesi belum dibuat. Matikan Confirm email di Supabase: Authentication > Providers > Email, lalu coba daftar lagi.');
+        setAuthMode('login');
+        return;
+      }
+      user=data.user;
+      const saved=await sb.from('profiles').upsert({
+        id:user.id,full_name:name,phone,address
+      },{onConflict:'id'}).select('*').single();
+      if(saved.error)throw saved.error;
+      profile=saved.data;
+      showApp();
+      return;
+    }
+
+    const {data,error}=await sb.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    user=data.user;
+    const result=await loadProfile();
+    if(!result.ok)throw new Error(result.error);
+    if(!profile){
+      const meta=user.user_metadata||{};
+      if(meta.full_name&&meta.phone){
+        const saved=await sb.from('profiles').upsert({
+          id:user.id,full_name:meta.full_name,phone:meta.phone,address:meta.address||''
+        },{onConflict:'id'}).select('*').single();
+        if(saved.error)throw saved.error;
+        profile=saved.data;
+      }else{
+        showProfileCompletion();return;
+      }
+    }
+    showApp();
+  }catch(e){
+    toast(e.message||'Autentikasi gagal.');
+  }finally{
+    button.disabled=false;
+    button.textContent=original;
+  }
+}
+
 async function saveProfile(){
+  if(!user)return toast('Sesi login tidak ditemukan. Silakan masuk kembali.');
   const name=$('regName').value.trim(),phone=$('regPhone').value.trim(),address=$('regAddress').value.trim();
   if(!name||!phone)return toast('Nama dan nomor WhatsApp wajib diisi');
-  const {data,error}=await sb.auth.signInAnonymously();
+  const {data,error}=await sb.from('profiles').upsert(
+    {id:user.id,full_name:name,phone,address},
+    {onConflict:'id'}
+  ).select('*').single();
   if(error)return toast(error.message);
-  user=data.user;
-  const r=await sb.from('profiles').upsert({id:user.id,full_name:name,phone,address},{onConflict:'id'});
-  if(r.error)return toast(r.error.message);
-  profile={id:user.id,full_name:name,phone,address};
+  profile=data;
+  profileCompletion=false;
   showApp();
 }
 
 async function loadProfile(){
-  const {data,error}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
-  if(error){toast(error.message);return}
+  const {data,error}=await sb.from('profiles').select('id,full_name,phone,address,created_at').eq('id',user.id).maybeSingle();
+  if(error){profile=null;return {ok:false,error:error.message};}
   profile=data;
+  return {ok:true,data};
 }
 
 function showApp(){
@@ -306,7 +443,7 @@ async function updateProfile(){
   toast('Profil berhasil diperbarui');
 }
 
-async function signOut(){await sb.auth.signOut();location.reload()}
+async function signOut(){if(orderChannel){await sb.removeChannel(orderChannel);orderChannel=null;}await sb.auth.signOut();location.reload()}
 
 function showPage(p){
   document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
@@ -514,7 +651,8 @@ async function loadPromos(){
 }
 
 function subscribeOrders(){
-  sb.channel('orders-user-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'orders',filter:'user_id=eq.'+user.id},()=>loadHistory()).subscribe();
+  if(orderChannel)sb.removeChannel(orderChannel);
+  orderChannel=sb.channel('orders-user-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'orders',filter:'user_id=eq.'+user.id},()=>loadHistory()).subscribe();
 }
 function money(n){return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n||0)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
