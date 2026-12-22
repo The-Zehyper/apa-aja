@@ -1,5 +1,6 @@
 -- DONWAY APPS: jalankan seluruh SQL ini di Supabase SQL Editor.
--- Catatan: aktifkan Anonymous Sign-ins di Authentication > Providers.
+-- Catatan: aplikasi memakai email/password, bukan Anonymous Auth.
+-- Di Supabase Dashboard: Authentication > Providers > Email > Confirm email = OFF.
 create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
@@ -75,6 +76,10 @@ create table if not exists public.admin_roles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   created_at timestamptz not null default now()
 );
+
+-- Pastikan kolom pesanan yang dipakai frontend tersedia (aman dijalankan berulang).
+alter table public.orders add column if not exists quantity integer not null default 1;
+alter table public.orders add column if not exists total_price numeric(14,2);
 
 -- Helper function: cek admin tanpa recursive RLS.
 create or replace function public.is_donway_admin()
