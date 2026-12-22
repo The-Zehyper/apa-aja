@@ -1,23 +1,48 @@
-# Donway Apps — Vercel build
+# Donway Apps — Email/Password Auth
 
-## Environment Variables di Vercel
-Tambahkan dua variabel berikut pada Project Settings → Environment Variables:
+Paket ini mempertahankan fitur toko dan dashboard admin dari source asli, dengan perubahan utama:
+- Menghapus alur `signInAnonymously()`.
+- Registrasi dan login pelanggan memakai email + password.
+- Session Supabase dipersistenkan dan dipulihkan saat website dibuka kembali.
+- Profil ditautkan ke `auth.users.id`.
+- Riwayat pesanan tetap menggunakan `orders.user_id`.
+- Subscription realtime pesanan pelanggan dibersihkan sebelum dibuat ulang.
+- Dashboard admin tetap menggunakan email/password dan pemeriksaan `admin_roles`.
 
-- `SUPABASE_URL` = Project URL dari Supabase
-- `SUPABASE_ANON_KEY` = Supabase anon/public key atau publishable key
+## Pengaturan Supabase yang WAJIB
 
-Pilih environment Production (dan Preview/Development jika diperlukan), lalu Save.
+1. Buka Supabase Dashboard.
+2. Masuk ke **Authentication → Providers → Email**.
+3. Matikan **Confirm email**.
+4. Simpan perubahan.
 
-## Pengaturan deployment Vercel
-- Framework Preset: Other
-- Build Command: `npm run build`
-- Output Directory: `dist`
-- Install Command: default (boleh dibiarkan kosong/default)
+Dengan pengaturan ini, pelanggan bisa langsung masuk setelah mendaftar tanpa verifikasi email. Jika Confirm email masih aktif, Supabase tidak akan memberikan session langsung dan aplikasi akan menampilkan pesan petunjuk.
 
-Setelah menyimpan Environment Variables, lakukan Redeploy agar nilainya masuk ke hasil build. Vercel tidak menyuntikkan Environment Variables ke HTML statis secara otomatis; `build.js` membuat `dist/config.js` saat proses build.
+## Database
 
-## Alur pelanggan
-Pengunjung baru akan langsung diarahkan ke halaman pembuatan profil (nama, WhatsApp, alamat opsional). Pengunjung yang sudah punya sesi dan profil akan masuk ke aplikasi.
+- `supabase.sql` adalah setup SQL dari proyek sumber yang diperbarui keterangannya.
+- SQL menambahkan `orders.quantity` dan `orders.total_price` dengan `ADD COLUMN IF NOT EXISTS` karena frontend mengirim kedua kolom itu.
+- Jalankan SQL di Supabase SQL Editor hanya jika memang perlu. Perintah `CREATE TABLE IF NOT EXISTS` tidak memperbaiki tabel lama yang strukturnya berbeda; periksa schema existing sebelum menjalankan setup penuh.
+- SQL tidak menghapus data transaksi.
+- Jangan pernah memasukkan `service_role key` ke `config.js` atau frontend.
 
-## Catatan keamanan
-`SUPABASE_ANON_KEY` / publishable key memang akan terlihat di browser. Itu normal untuk frontend Supabase. Keamanan data wajib ditegakkan dengan Row Level Security (RLS) dan policy yang benar. Jangan pernah menggunakan `service_role` key di frontend atau Environment Variables yang dipakai build frontend.
+## Deploy
+
+1. Ekstrak ZIP.
+2. Pastikan `config.js` berisi Supabase Project URL dan anon/public key.
+3. Deploy folder proyek ke Vercel seperti sebelumnya.
+4. Uji registrasi akun pelanggan baru.
+5. Tutup dan buka kembali website, lalu pastikan session dan profil tetap dikenali.
+6. Uji logout lalu login lagi dengan email/password yang sama.
+7. Buat pesanan, ubah status dari dashboard admin, lalu periksa riwayat pelanggan.
+
+## Catatan migrasi
+
+Akun anonymous lama tidak otomatis berubah menjadi akun email/password. Pengguna harus mendaftar sebagai akun baru. Karena proyek masih tahap testing dan data lama tidak penting, ini sesuai dengan keputusan saat ini. Jangan menghapus tabel `orders` atau `profiles` untuk melakukan perubahan autentikasi.
+
+## File penting
+
+- `index.html` — aplikasi storefront dan dashboard admin.
+- `config.js` — konfigurasi Supabase (disediakan/dibuat terpisah, jangan masukkan service role key).
+- `supabase.sql` — setup database.
+- `vercel.json`, `package.json`, `build.js` — konfigurasi deploy asli.
