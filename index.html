@@ -86,7 +86,7 @@
 <section id="onboard" class="auth hidden">
   <div class="brand"><div class="logo">D</div> Donway Apps</div>
   <h1 id="authTitle" style="margin-top:22px">Buat akun Donway</h1>
-  <p id="authSubtitle" class="muted">Daftar dengan email dan password. Tidak perlu verifikasi email jika pengaturan Supabase sudah dimatikan.</p>
+  <p id="authSubtitle" class="muted">Daftar dengan email dan password. Tidak perlu verifikasi email jika pengaturan  sudah dimatikan.</p>
   <div id="registerFields">
     <div class="field"><label>Nama lengkap</label><input id="regName" placeholder="Nama kamu" autocomplete="name"></div>
     <div class="field"><label>Nomor WhatsApp</label><input id="regPhone" placeholder="08xxxxxxxxxx" inputmode="tel" autocomplete="tel"></div>
@@ -217,7 +217,7 @@
 <section id="adminLogin" class="auth hidden">
   <div class="brand"><div class="logo">D</div> Donway Admin</div>
   <h1 style="margin-top:22px">Admin login</h1>
-  <p class="muted">Masuk dengan akun admin Supabase Auth.</p>
+  <p class="muted">Masuk dengan akun admin  Auth.</p>
   <div class="field"><label>Email</label><input id="adminEmail" type="email"></div>
   <div class="field"><label>Password</label><input id="adminPassword" type="password"></div>
   <button class="btn full" onclick="adminSignIn()">Masuk dashboard</button>
@@ -265,7 +265,7 @@ function setAuthMode(mode){
   $('authTitle').textContent=mode==='login'?'Masuk ke Donway':'Buat akun Donway';
   $('authSubtitle').textContent=mode==='login'
     ?'Masuk menggunakan email dan password akun kamu.'
-    :'Daftar menggunakan email dan password. Email tidak perlu diverifikasi jika Confirm email di Supabase sudah OFF.';
+    :'Daftar menggunakan email dan password. Email tidak perlu diverifikasi jika Confirm email di  sudah OFF.';
   $('authSubmit').textContent=mode==='login'?'Masuk':'Daftar';
   $('authSwitch').classList.remove('hidden');
   $('authSwitch').textContent=mode==='login'?'Belum punya akun? Daftar':'Sudah punya akun? Masuk';
@@ -361,7 +361,7 @@ async function submitAuth(){
       });
       if(error)throw error;
       if(!data.session||!data.user){
-        toast('Pendaftaran diterima, tetapi sesi belum dibuat. Matikan Confirm email di Supabase: Authentication > Providers > Email, lalu coba daftar lagi.');
+        toast('Pendaftaran diterima, tetapi sesi belum dibuat. Matikan Confirm email di : Authentication > Providers > Email, lalu coba daftar lagi.');
         setAuthMode('login');
         return;
       }
